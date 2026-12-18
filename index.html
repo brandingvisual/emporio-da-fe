@@ -595,9 +595,17 @@
     <button class="d-close" id="dClose" aria-label="Fechar">×</button>
   </div>
   <div class="d-body" id="dBody"></div>
+  <div class="d-total" id="dTotal" hidden></div>
   <div class="d-foot">
     <label for="nome">Seu nome</label>
     <input id="nome" type="text" placeholder="Como podemos te chamar?">
+    <div class="d-entrega">
+      <label>Entrega ou retirada?</label>
+      <div class="d-entrega-opts">
+        <label data-ent><input type="radio" name="modoEntrega" value="Retirada na loja" checked> Retirar na loja</label>
+        <label data-ent><input type="radio" name="modoEntrega" value="Entrega"> Entrega (combinar)</label>
+      </div>
+    </div>
     <label for="obs">Observação (opcional)</label>
     <textarea id="obs" rows="2" placeholder="Quantidade, cor, prazo..."></textarea>
     <button class="btn btn-wa" id="send">
@@ -1171,13 +1179,17 @@ function atualizar(){
   const total = orcamento.reduce((s, x) => s + x.q, 0);
   fabCount.textContent = total;
   fab.classList.toggle('cheio', total > 0);
+  const tot = document.getElementById('dTotal');
   if(!orcamento.length){
     dBody.innerHTML = `<div class="d-empty">Sua lista está vazia.<br>Toque em <b>+ Orçamento</b> nos itens que te interessarem.</div>`;
+    if(tot) tot.hidden = true;
     return;
   }
+  let somaConhecida = 0, temDesconhecido = false;
   dBody.innerHTML = orcamento.map(it => {
     const p = PRODUTOS.find(x => cid(x) === it.cid);
     if(!p) return '';
+    if(p.pr) somaConhecida += precoNum(p.pr) * it.q; else temDesconhecido = true;
     return `<div class="d-item">
       <div class="d-thumb">${imgTag(p.i, '')}</div>
       <div class="d-nome"><b>${p.n}${it.v ? ' — ' + it.v : ''}</b><span>${p.c}${p.pr ? ' · ' + p.pr : ''}</span></div>
@@ -1188,7 +1200,18 @@ function atualizar(){
       </div>
     </div>`;
   }).join('');
+  if(tot){
+    tot.hidden = false;
+    tot.innerHTML = `Total estimado: <b>${precoFmt(somaConhecida)}</b>${temDesconhecido ? ' + itens sob consulta' : ''}`;
+  }
 }
+
+document.querySelectorAll('.d-entrega-opts input').forEach(r => {
+  r.addEventListener('change', () => {
+    document.querySelectorAll('.d-entrega-opts label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
+  });
+});
+document.querySelectorAll('.d-entrega-opts label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
 
 function abrir(v){ drawer.classList.toggle('open', v); dbg.classList.toggle('open', v); }
 fab.onclick = () => abrir(true);
@@ -1204,13 +1227,20 @@ document.getElementById('send').onclick = () => {
   let msg = 'Olá! Vim pelo site do Empório da Fé.\n';
   if(nome) msg += `Meu nome é ${nome}.\n`;
   msg += `\nGostaria de um orçamento ${n === 1 ? 'deste item' : 'destes ' + n + ' itens'}:\n\n`;
+  let soma = 0, temDesconhecido = false;
   msg += orcamento.map((it, i) => {
     const p = PRODUTOS.find(y => cid(y) === it.cid) || {};
     const nomeCompleto = it.n + (it.v ? ' (' + it.v + ')' : '');
+    if(p.pr) soma += precoNum(p.pr) * it.q; else temDesconhecido = true;
     return `${i + 1}. ${it.q}x ${nomeCompleto}${p.pr ? ' — ' + p.pr + ' cada' : ''}`;
   }).join('\n');
-  msg += '\n\nPodem confirmar valor e disponibilidade?';
+  msg += `\n\nTotal estimado: ${precoFmt(soma)}${temDesconhecido ? ' + itens sob consulta' : ''}`;
+
+  const modoEntrega = (document.querySelector('input[name="modoEntrega"]:checked') || {}).value || '';
+  if(modoEntrega) msg += `\n\n${modoEntrega === 'Entrega' ? 'Prefiro entrega (combinar frete).' : 'Prefiro retirar na loja.'}`;
+
   if(obs) msg += `\n\nObservação: ${obs}`;
+  msg += '\n\nPodem confirmar valor e disponibilidade?';
 
   window.open(waLink(msg), '_blank');
 };
